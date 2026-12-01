@@ -3,6 +3,8 @@
 #
 #   hypr-bits sketch [toggle|open|close]   drawing box
 #   hypr-bits notes  [toggle|open|close]   sticky note
+#   hypr-bits notes  at <x>                open / close it under a bar button
+#                                          (x = the button's middle on screen)
 #   hypr-bits lanclip [toggle|open|close]  text to / from your other computer
 #   hypr-bits quit   <name>               stop the program (it starts again on next use)
 #
@@ -17,15 +19,20 @@ set -eu
 
 die() { echo "hypr-bits: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ $# -ge 1 ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 name=$1
 action=${2:-toggle}
+arg=""
+if [ "$name" = notes ] && [ "$action" = at ]; then
+	arg=${3:?usage: hypr-bits notes at <x>}
+	action=toggleAt
+fi
 if [ "$name" = quit ]; then
 	name=${2:?usage: hypr-bits quit <sketch|notes|lanclip>}
 	action=quit
 fi
 case $name in sketch | notes | lanclip) ;; *) die "unknown program: $name (sketch, notes, lanclip)" ;; esac
-case $action in toggle | open | close | quit) ;; *) die "unknown action: $action" ;; esac
+case $action in toggle | toggleAt | open | close | quit) ;; *) die "unknown action: $action" ;; esac
 
 command -v qs >/dev/null 2>&1 || die "needs Quickshell (qs): sudo pacman -S quickshell"
 unset QS_CONFIG_PATH    # it would win over -p and reach another shell
@@ -42,13 +49,13 @@ if [ "$action" = quit ]; then
 fi
 
 # running already: just send the command
-qs -p "$dir" ipc call "$name" "$action" >/dev/null 2>&1 && exit 0
+qs -p "$dir" ipc call "$name" "$action" $arg >/dev/null 2>&1 && exit 0
 
 # start it (once; -n refuses a second copy), then send the command when it's up
 qs -p "$dir" -n -d >/dev/null 2>&1 || true
 i=0
 while [ $i -lt 50 ]; do
-	qs -p "$dir" ipc call "$name" "$action" >/dev/null 2>&1 && exit 0
+	qs -p "$dir" ipc call "$name" "$action" $arg >/dev/null 2>&1 && exit 0
 	sleep 0.1
 	i=$((i + 1))
 done

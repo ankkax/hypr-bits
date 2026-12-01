@@ -39,11 +39,37 @@ Item {
     readonly property var handFont: installedFonts.find((f) => f.family === chosenFont)
         || installedFonts[0] || handFonts[handFonts.length - 1]
     property bool fontMenuOpen: false
-    onHoveredChanged: if (!hovered) fontMenuOpen = false
+    onHoveredChanged: if (!hovered) { fontMenuOpen = false; calOpen = false }
+
+    // ---- calendar (the day switcher) ----
+    property bool calOpen: false
+    property date calMonth: new Date()      // any day of the month shown
+    function toggleCal() {
+        fontMenuOpen = false
+        if (!calOpen)
+            calMonth = dates[page] ? parseIso(dates[page]) : new Date()
+        calOpen = !calOpen
+    }
+    function shiftMonth(n) {
+        calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1)
+    }
+
+    // the wheel flips pages; a touchpad's small steps add up to one notch
+    property real wheelAcc: 0
+    function wheel(dy) {
+        wheelAcc += dy
+        if (Math.abs(wheelAcc) < 120)
+            return
+        const n = wheelAcc > 0 ? -1 : 1
+        wheelAcc = 0
+        if (page + n >= 0 && page + n < pages.length)
+            go(page + n)
+    }
 
     function setFont(family) {
         chosenFont = family
         fontMenuOpen = false
+        calOpen = false
         saveSoon.restart()
         edit.forceActiveFocus()
     }
@@ -58,8 +84,69 @@ Item {
 
     // ---- data ---------------------------------------------------------------
     property var pages: [""]
+    property var dates: [""]                 // each page's day, "YYYY-MM-DD"; "" = undated (older pages)
     property int page: 0
     property bool loaded: false
+
+    // Daily notes: opening the note shows today's page (a fresh one the first
+    // time each day; empty days aren't kept).  The scroll wheel flips pages,
+    // the date in the header opens a calendar to go to any day -- also ahead,
+    // to leave yourself a note for that day.
+    function iso(d) {
+        const p2 = (n) => (n < 10 ? "0" : "") + n
+        return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate())
+    }
+    function parseIso(t) {
+        const a = t.split("-")
+        return new Date(+a[0], +a[1] - 1, +a[2])
+    }
+    function dayLabel(t) {
+        if (t === "")
+            return "Notes"
+        const s = Qt.locale().toString(parseIso(t), "ddd d.M.")
+        return s.charAt(0).toUpperCase() + s.slice(1)
+    }
+
+    function show(i) {
+        page = Math.max(0, Math.min(i, pages.length - 1))
+        edit.text = pages[page]
+        edit.cursorPosition = edit.length
+        flick.contentY = 0
+        saveSoon.restart()
+    }
+
+    // go to a day's page (its first, if several), making an empty one in date order
+    function goDate(t) {
+        store()
+        let i = dates.indexOf(t)
+        if (i < 0) {
+            i = 0
+            while (i < dates.length && dates[i] <= t)
+                i++
+            const p = pages.slice(), d = dates.slice()
+            p.splice(i, 0, "")
+            d.splice(i, 0, t)
+            pages = p
+            dates = d
+        }
+        show(i)
+    }
+
+    // on open: drop empty pages of other days, then today's page
+    function openToday() {
+        store()
+        const t = iso(new Date())
+        const p = [], d = []
+        for (let i = 0; i < pages.length; i++) {
+            if (pages[i].trim() !== "" || dates[i] === t) {
+                p.push(pages[i])
+                d.push(dates[i])
+            }
+        }
+        pages = p
+        dates = d
+        goDate(t)
+    }
 
     FileView {
         id: file
@@ -70,16 +157,22 @@ Item {
                 const v = JSON.parse(text())
                 if (Array.isArray(v.pages) && v.pages.length > 0) {
                     note.pages = v.pages
+                    note.dates = Array.isArray(v.dates) && v.dates.length === v.pages.length
+                        ? v.dates : v.pages.map(() => "")
                     note.page = Math.min(v.page || 0, v.pages.length - 1)
                 }
                 note.chosenFont = v.font || ""
             } catch (e) {}
             note.loaded = true
             edit.text = note.pages[note.page]
+            if (note.visible)
+                note.openToday()
         }
         onLoadFailed: {
             note.loaded = true
             edit.text = note.pages[note.page]
+            if (note.visible)
+                note.openToday()
         }
     }
 
@@ -92,7 +185,7 @@ Item {
     function save() {
         if (!loaded)
             return
-        file.setText(JSON.stringify({ page: page, font: chosenFont, pages: pages }, null, 1) + "\n")
+        file.setText(JSON.stringify({ page: page, font: chosenFont, pages: pages, dates: dates }, null, 1) + "\n")
     }
 
     function store() {
@@ -106,11 +199,7 @@ Item {
 
     function go(i) {
         store()
-        page = Math.max(0, Math.min(i, pages.length - 1))
-        edit.text = pages[page]
-        edit.cursorPosition = edit.length
-        flick.contentY = 0
-        saveSoon.restart()
+        show(i)
     }
 
     // ---- save the page as a file ----
@@ -127,9 +216,7 @@ Item {
             return
         const first = text.trim().split("\n")[0]
         const title = first.replace(/[\/\\:*?"<>|\x00-\x1f]/g, "").replace(/\s+/g, " ").trim().slice(0, 48) || "Note"
-        const d = new Date()
-        const p2 = (n) => (n < 10 ? "0" : "") + n
-        const date = d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate())
+        const date = dates[page] || iso(new Date())
         const path = exportDir + "/" + date + " " + title + ".md"
         exporter.path = path
         exporter.command = ["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$3" > "$2"', "sh", exportDir, path, text]
@@ -147,16 +234,28 @@ Item {
 
     function addPage() {
         store()
-        pages = pages.concat([""])
-        go(pages.length - 1)
+        const t = dates[page] || iso(new Date())
+        let i = page + 1
+        while (i < dates.length && dates[i] === t)
+            i++
+        const p = pages.slice(), d = dates.slice()
+        p.splice(i, 0, "")
+        d.splice(i, 0, t)
+        pages = p
+        dates = d
+        show(i)
     }
 
     function deletePage() {
-        let p = pages.slice()
+        let p = pages.slice(), d = dates.slice()
         p.splice(page, 1)
-        if (p.length === 0)
+        d.splice(page, 1)
+        if (p.length === 0) {
             p = [""]
+            d = [iso(new Date())]
+        }
         pages = p
+        dates = d
         page = Math.min(page, p.length - 1)
         edit.text = pages[page]
         saveSoon.restart()
@@ -164,12 +263,16 @@ Item {
 
     onVisibleChanged: {
         if (visible) {
+            calOpen = false
+            if (loaded)
+                openToday()
             drop.restart()
             edit.forceActiveFocus()
             edit.cursorPosition = edit.length
             confirmDelete.stop()
         } else {
             fontMenuOpen = false
+            calOpen = false
             store()
             saveSoon.stop()
             save()
@@ -372,12 +475,20 @@ Item {
                 id: title
                 x: note.pad
                 y: 26
-                text: "Notes"
+                text: note.dayLabel(note.dates[note.page] || "") + "  \u25BE"
                 color: note.pencil
                 font.family: note.hand
                 font.pixelSize: note.handFont.title
                 font.letterSpacing: 1
-                opacity: 0.85
+                opacity: titleArea.containsMouse || note.calOpen ? 1 : 0.85
+                MouseArea {
+                    id: titleArea
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: note.toggleCal()
+                }
             }
 
             Row {
@@ -424,7 +535,7 @@ Item {
                     id: fontBtn
                     glyph: "Aa"
                     active: note.fontMenuOpen
-                    onClicked: note.fontMenuOpen = !note.fontMenuOpen
+                    onClicked: { note.calOpen = false; note.fontMenuOpen = !note.fontMenuOpen }
                 }
                 Item { width: 6; height: 1 }
                 PaperBtn {
@@ -534,6 +645,8 @@ Item {
                     Keys.onEscapePressed: {
                         if (note.fontMenuOpen)
                             note.fontMenuOpen = false
+                        else if (note.calOpen)
+                            note.calOpen = false
                         else
                             note.closeRequested()
                     }
@@ -643,6 +756,207 @@ Item {
                             anchors.margins: -5
                             cursorShape: Qt.PointingHandCursor
                             onClicked: note.go(index)
+                        }
+                    }
+                }
+            }
+        }
+
+        // the scroll wheel flips pages; over a page longer than the note it
+        // scrolls the text, and flips once that is at its end
+        Item {
+            anchors.fill: parent
+            z: 5
+            WheelHandler {
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: (ev) => {
+                    const dy = ev.angleDelta.y
+                    const over = flick.contentHeight > flick.height + 1
+                    if (over && !note.calOpen) {
+                        const max = flick.contentHeight - flick.height
+                        const atEnd = dy > 0 ? flick.contentY <= 0 : flick.contentY >= max
+                        if (!atEnd) {
+                            flick.contentY = Math.max(0, Math.min(max, flick.contentY - dy / 2))
+                            note.wheelAcc = 0
+                            return
+                        }
+                    }
+                    if (note.calOpen)
+                        note.shiftMonth(dy > 0 ? -1 : 1)
+                    else
+                        note.wheel(dy)
+                }
+            }
+        }
+
+        // ---- calendar: a slip under the date, to go to any day ----
+        Item {
+            id: cal
+            z: 6
+            x: body.px + note.pad - 10
+            y: body.py + title.y + title.height + 4
+            width: 7 * 34 + 16
+            height: calCol.height + 16
+            visible: opacity > 0
+            opacity: note.calOpen ? 1 : 0
+            scale: note.calOpen ? 1 : 0.96
+            transformOrigin: Item.TopLeft
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            readonly property string todayIso: note.calOpen ? note.iso(new Date()) : ""
+            readonly property string current: note.dates[note.page] || ""
+            // days of the shown month that have something written
+            readonly property var written: {
+                const w = {}
+                for (let i = 0; i < note.pages.length; i++)
+                    if (note.dates[i] !== "" && note.pages[i].trim() !== "")
+                        w[note.dates[i]] = true
+                return w
+            }
+            // Monday-first grid of 6 weeks
+            readonly property var cells: {
+                const first = new Date(note.calMonth.getFullYear(), note.calMonth.getMonth(), 1)
+                const start = new Date(first)
+                start.setDate(1 - (first.getDay() + 6) % 7)
+                const out = []
+                for (let i = 0; i < 42; i++) {
+                    const d = new Date(start)
+                    d.setDate(start.getDate() + i)
+                    out.push({ iso: note.iso(d), day: d.getDate(), inMonth: d.getMonth() === first.getMonth() })
+                }
+                return out
+            }
+
+            MouseArea { anchors.fill: parent }   // clicks stay on the slip
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 6
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#fffbe3" }
+                    GradientStop { position: 1; color: "#fbf0bd" }
+                }
+                border.width: 1
+                border.color: Qt.rgba(0.55, 0.42, 0.05, 0.18)
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: "#000000"
+                    shadowOpacity: 0.35
+                    shadowBlur: 0.5
+                    shadowVerticalOffset: 3
+                }
+            }
+
+            Column {
+                id: calCol
+                x: 8
+                y: 8
+                spacing: 2
+
+                Item {
+                    width: 7 * 34
+                    height: 30
+                    Text {
+                        anchors.centerIn: parent
+                        text: {
+                            const s = Qt.locale().standaloneMonthName(note.calMonth.getMonth())
+                            return s.charAt(0).toUpperCase() + s.slice(1) + " " + note.calMonth.getFullYear()
+                        }
+                        color: note.ink
+                        font.family: note.hand
+                        font.pixelSize: note.handFont.title - 2
+                    }
+                    Repeater {
+                        model: [-1, 1]
+                        Text {
+                            required property int modelData
+                            x: modelData < 0 ? 4 : parent.width - width - 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData < 0 ? Theme.chevronLeft : Theme.chevronRight
+                            color: note.pencil
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -8
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: note.shiftMonth(parent.modelData)
+                            }
+                        }
+                    }
+                }
+
+                Row {
+                    Repeater {
+                        model: [1, 2, 3, 4, 5, 6, 0]
+                        Text {
+                            required property int modelData
+                            width: 34
+                            horizontalAlignment: Text.AlignHCenter
+                            text: Qt.locale().dayName(modelData, Locale.ShortFormat).slice(0, 2)
+                            color: note.pencil
+                            opacity: 0.7
+                            font.family: Theme.font
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+
+                Grid {
+                    columns: 7
+                    Repeater {
+                        model: cal.cells
+                        Item {
+                            id: cell
+                            required property var modelData
+                            readonly property bool isCurrent: modelData.iso === cal.current
+                            readonly property bool isToday: modelData.iso === cal.todayIso
+                            width: 34
+                            height: 28
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 26
+                                height: 26
+                                radius: 13
+                                color: cell.isCurrent ? Qt.rgba(0.55, 0.42, 0.05, 0.22)
+                                    : dayArea.containsMouse ? Qt.rgba(0.55, 0.42, 0.05, 0.12) : "transparent"
+                                border.width: cell.isToday ? 1.5 : 0
+                                border.color: note.pencil
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: cell.modelData.day
+                                color: note.ink
+                                opacity: cell.modelData.inMonth ? 1 : 0.35
+                                font.family: Theme.font
+                                font.pixelSize: 13
+                                font.bold: cal.written[cell.modelData.iso] === true
+                            }
+                            // a dot under days with something written
+                            Rectangle {
+                                visible: cal.written[cell.modelData.iso] === true
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 2
+                                width: 4
+                                height: 4
+                                radius: 2
+                                color: note.pencil
+                            }
+                            MouseArea {
+                                id: dayArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    note.calOpen = false
+                                    note.goDate(cell.modelData.iso)
+                                    edit.forceActiveFocus()
+                                }
+                            }
                         }
                     }
                 }

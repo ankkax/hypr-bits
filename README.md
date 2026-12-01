@@ -8,7 +8,7 @@ their colours from your current theme.
 | | |
 | --- | --- |
 | **Sketch** — a drawing box for quick mock-ups.  Draw what you mean, copy it, paste it into a chat (Claude, a colleague) or save a PNG. | ![Sketch](docs/sketch.png) |
-| **Notes** — a sticky note in the corner of your screen.  Type, close, it's still there next time.  Several pages; save a page as a Markdown file. | ![Notes](docs/notes.png) |
+| **Notes** — a sticky note in the corner of your screen.  Type, close, it's still there next time.  A fresh page every day, a calendar to go to any day, the scroll wheel flips pages; save a page as a Markdown file. | ![Notes](docs/notes.png) |
 | **LanClip** — text between your computers' clipboards (desktop ⇄ laptop) over SSH.  Copy here, Super+Alt+C, Enter: it's on the other one. | ![LanClip](docs/lanclip.png) |
 
 ## Install
@@ -42,6 +42,7 @@ Hyprland reloads by itself.  Then:
 | **Super+Alt+D** | Sketch (draw) |
 | **Super+Alt+N** | Notes |
 | **Super+Alt+C** | LanClip |
+| **Super+Q** | with a note or LanClip open: puts it away (instead of closing the window behind it); otherwise closes the window as usual |
 
 The keys and the Sketch window rule are in `~/.config/hypr/hypr_bits.lua`;
 change them there.  On Omarchy they also show up in the keybinding menu.
@@ -88,13 +89,24 @@ A yellow sticky note with washi tape, hanging in the top-right corner under
 your bar.
 
 - Saved as you type (`~/.local/state/hypr-bits/notes.json`)
-- **Pages:** the buttons that show on hover flip pages, add one, delete one
-  (click twice), save the page as `~/Documents/Notes/<date> <first line>.md`
+- **A page a day:** opening it shows today's page, a fresh one the first time
+  each day (empty days aren't kept).  Click the date at the top for a
+  calendar: go back to any day (days you wrote on have a dot), or ahead to
+  leave yourself a note for that day.  Pages from before this are kept,
+  undated, in front.
+- **Pages:** the scroll wheel flips them (over a long page it scrolls the text
+  first); the buttons that show on hover flip pages, add one for the same day,
+  delete one (click twice), save the page as
+  `~/Documents/Notes/<date> <first line>.md`
 - **Aa:** pick the handwriting font.  It uses the first one installed of
   Caveat, Patrick Hand, Kalam, Gochi Hand, Shadows Into Light (all free on
   Google Fonts), else a serif.
 - Middle-click pastes the last text you selected anywhere
 - Escape or a click outside puts it away
+
+It opens on the screen you're on.  From a bar button,
+`hypr-bits notes at <x>` (x = the middle of the button on screen) hangs it
+under the button.
 
 To hang it somewhere else, change `corner` (`"right"`, `"left"`,
 `"center"`) at the top of `~/.local/share/hypr-bits/notes/shell.qml`, then

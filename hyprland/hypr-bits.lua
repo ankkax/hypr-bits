@@ -22,6 +22,22 @@ bind("SUPER + ALT + D", "Sketch", hypr_bits .. " sketch")
 bind("SUPER + ALT + N", "Notes", hypr_bits .. " notes")
 bind("SUPER + ALT + C", "LanClip: text to / from your other computer", hypr_bits .. " lanclip")
 
+-- Super+Q (your close-window key) puts an open note or LanClip box away
+-- instead of closing the window behind it; with neither open it closes the
+-- window as before.  Remove this block to keep Super+Q as it was.
+local boxes = { ["hypr-bits-notes"] = "notes", ["hypr-bits-lanclip"] = "lanclip" }
+hl.unbind("SUPER + Q")
+hl.bind("SUPER + Q", function()
+	for _, layer in ipairs(hl.get_layers()) do
+		local box = boxes[layer.namespace]
+		if box and layer.mapped ~= false then
+			hl.exec_cmd(hypr_bits .. " " .. box .. " close")
+			return
+		end
+	end
+	hl.dispatch(hl.dsp.window.close())
+end, o and { description = "Close window (or an open note / LanClip box)" } or nil)
+
 -- Sketch: floating, centred, no border, rounded like a box
 hl.window_rule({
 	name = "hypr-bits-sketch",
