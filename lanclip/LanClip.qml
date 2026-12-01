@@ -70,7 +70,7 @@ PanelWindow {
         return err.trim().split("\n").pop() || "Didn't work"
     }
 
-    implicitWidth: 520
+    implicitWidth: 720
     implicitHeight: card.height
     color: "transparent"
     exclusiveZone: 0
@@ -158,26 +158,26 @@ PanelWindow {
         id: card
 
         width: parent.width
-        height: field.height + 64
+        height: field.height + 82
         radius: 5
         color: Theme.bgDark
 
         Rectangle {
             id: field
 
-            x: 14
-            y: 18
-            width: parent.width - 28
-            height: Math.min(Math.max(40, input.contentHeight + 20), 260)
+            x: 18
+            y: 22
+            width: parent.width - 36
+            height: Math.min(Math.max(54, input.contentHeight + 28), 380)
             radius: 3
             color: Theme.alpha(Theme.light ? "#000000" : Theme.fgBright, 0.08)
 
             Flickable {
                 id: flick
                 anchors.fill: parent
-                anchors.margins: 10
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.margins: 14
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
                 contentWidth: width
                 contentHeight: input.contentHeight
                 clip: true
@@ -199,13 +199,13 @@ PanelWindow {
                     selectionColor: Theme.alpha(Theme.accent, 0.4)
                     selectByMouse: true
                     font.family: Theme.font
-                    font.pixelSize: 14
+                    font.pixelSize: 18
                     focus: win.open
                     onCursorRectangleChanged: flick.follow(cursorRectangle)
 
                     // steady cursor, no blinking
                     cursorDelegate: Rectangle {
-                        width: 1.5
+                        width: 2
                         color: Theme.fgBright
                         visible: input.activeFocus
                     }
@@ -246,7 +246,7 @@ PanelWindow {
             text: win.status !== "" ? win.status : "Enter send  ·  Ctrl+G get  ·  Shift+Enter new line"
             color: win.failed && win.status !== "" ? Theme.alert : Theme.dim
             font.family: Theme.font
-            font.pixelSize: 12
+            font.pixelSize: 14
         }
 
         Row {
@@ -254,7 +254,7 @@ PanelWindow {
             anchors.right: field.right
             anchors.rightMargin: -6
             anchors.top: field.bottom
-            anchors.topMargin: 6
+            anchors.topMargin: 10
             spacing: 2
 
             Repeater {
@@ -265,9 +265,9 @@ PanelWindow {
 
                 Rectangle {
                     required property var modelData
-                    width: 30
-                    height: 30
-                    radius: 15
+                    width: 38
+                    height: 38
+                    radius: 19
                     color: ma.containsMouse ? Theme.alpha(Theme.accent, 0.18) : "transparent"
 
                     Text {
@@ -276,7 +276,7 @@ PanelWindow {
                         text: Theme.g(parent.modelData.glyph)
                         color: ma.containsMouse ? Theme.accent : Theme.dim
                         font.family: Theme.font
-                        font.pixelSize: 17
+                        font.pixelSize: 21
                     }
 
                     MouseArea {
