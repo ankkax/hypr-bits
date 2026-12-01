@@ -1,0 +1,140 @@
+# hypr-bits
+
+Small, standalone extras for **Hyprland** and **Omarchy**, built with
+Quickshell.  Each one is its own little program: no bar or shell to replace,
+nothing in your config changed except one keybind file.  On Omarchy they take
+their colours from your current theme.
+
+| | |
+| --- | --- |
+| **Sketch** — a drawing box for quick mock-ups.  Draw what you mean, copy it, paste it into a chat (Claude, a colleague) or save a PNG. | ![Sketch](docs/sketch.png) |
+| **Notes** — a sticky note in the corner of your screen.  Type, close, it's still there next time.  Several pages; save a page as a Markdown file. | ![Notes](docs/notes.png) |
+
+## Install
+
+Works on any Hyprland with a Lua config (current Hyprland, Omarchy 4).
+
+```sh
+git clone https://github.com/ankkax/hypr-bits.git ~/src/hypr-bits
+cd ~/src/hypr-bits
+./install.sh
+```
+
+It tells you the last step: one line to add to `~/.config/hypr/hyprland.lua`.
+
+- **Omarchy**, near the end after your own `require` lines:
+
+  ```lua
+  require("hypr.hypr_bits")
+  ```
+
+- **Plain Hyprland**:
+
+  ```lua
+  require("hypr_bits")
+  ```
+
+Hyprland reloads by itself.  Then:
+
+| Keys | |
+| --- | --- |
+| **Super+Alt+D** | Sketch (draw) |
+| **Super+Alt+N** | Notes |
+
+The keys and the Sketch window rule are in `~/.config/hypr/hypr_bits.lua`;
+change them there.  On Omarchy they also show up in the keybinding menu.
+
+**Needs:** `quickshell` and `wl-clipboard` (Omarchy has both; elsewhere
+`sudo pacman -S quickshell wl-clipboard`), and a Nerd Font for the icons
+(`JetBrainsMono Nerd Font`, Omarchy's default).
+
+**Update:** `git pull && ./install.sh`.  Your keybind file and notes are kept.
+
+**Remove:** `./install.sh --uninstall`, then take the `require` line out of
+`hyprland.lua`.  Your notes stay in `~/.local/state/hypr-bits/`.
+
+## Setting up a new computer
+
+The whole thing, e.g. a fresh Omarchy laptop:
+
+```sh
+git clone https://github.com/ankkax/hypr-bits.git ~/src/hypr-bits
+~/src/hypr-bits/install.sh
+echo 'require("hypr.hypr_bits")' >> ~/.config/hypr/hyprland.lua    # Omarchy
+```
+
+Want the notes from your other computer too?  Copy
+`~/.local/state/hypr-bits/notes.json` over.
+
+## Sketch
+
+A plain rounded box; the toolbar fades in when the pointer is near the
+bottom edge.
+
+- **Tools:** pen, line, box (rounded rectangle; "fill" makes it solid), eraser
+- **Colours:** your theme's colours plus black and white; four pen sizes
+- **Light / dark paper**, undo, clear, copy, save, hide
+- **Keys:** Ctrl+Z undo, Ctrl+C copy the picture to the clipboard, Ctrl+S
+  save a PNG to `~/Pictures/Sketches/`, Escape hide
+- It's a normal window: Super+drag moves it, your close-window key closes it.  Dragging the
+  toolbar's empty space moves it too, the bottom-right corner resizes it.
+- Closing it keeps the drawing until you clear it (or log out).
+
+## Notes
+
+A yellow sticky note with washi tape, hanging in the top-right corner under
+your bar.
+
+- Saved as you type (`~/.local/state/hypr-bits/notes.json`)
+- **Pages:** the buttons that show on hover flip pages, add one, delete one
+  (click twice), save the page as `~/Documents/Notes/<date> <first line>.md`
+- **Aa:** pick the handwriting font.  It uses the first one installed of
+  Caveat, Patrick Hand, Kalam, Gochi Hand, Shadows Into Light (all free on
+  Google Fonts), else a serif.
+- Middle-click pastes the last text you selected anywhere
+- Escape or a click outside puts it away
+
+To hang it somewhere else, change `corner` (`"right"`, `"left"`,
+`"center"`) at the top of `~/.local/share/hypr-bits/notes/shell.qml`, then
+`hypr-bits quit notes`.
+
+## Bar buttons (optional)
+
+The keybinds are all you need.  For a button in the bar as well, the
+command to run is `hypr-bits sketch` or `hypr-bits notes`.
+
+**Omarchy** (not tested yet): add a custom module to
+`bar.layout.right` in `~/.config/omarchy/shell.json`:
+
+```json
+{ "id": "sketch", "type": "command", "exec": "echo 󰏫", "interval": 3600,
+  "tooltip": "Sketch", "onClick": "~/.local/bin/hypr-bits sketch" }
+```
+
+**Waybar**:
+
+```json
+"custom/sketch": { "format": "󰏫", "tooltip-format": "Sketch",
+                   "on-click": "~/.local/bin/hypr-bits sketch" }
+```
+
+## How it works
+
+Each piece is a small Quickshell config in `~/.local/share/hypr-bits/<name>`.
+The `hypr-bits` command starts it the first time (it then stays running in
+the background, so it opens instantly) and sends it `toggle` / `open` /
+`close` over Quickshell's IPC.  `hypr-bits quit <name>` stops it.
+
+```
+sketch/  notes/        the programs (shell.qml + the window)
+common/Theme.qml       colours (Omarchy theme or Tokyo Night), font, icons
+bin/hypr-bits          the launcher
+hyprland/hypr-bits.lua keybinds and window rule
+install.sh
+```
+
+Logs, if something doesn't show up: `qs log -p ~/.local/share/hypr-bits/sketch`.
+
+## License
+
+MIT

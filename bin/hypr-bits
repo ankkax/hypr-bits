@@ -1,0 +1,53 @@
+#!/bin/sh
+# hypr-bits: open / close one of the hypr-bits programs.
+#
+#   hypr-bits sketch [toggle|open|close]   drawing box
+#   hypr-bits notes  [toggle|open|close]   sticky note
+#   hypr-bits quit   <sketch|notes>        stop the program (it starts again on next use)
+#
+# Each program is its own small Quickshell instance.  The first use starts it
+# (in the background, it stays running so opening is instant afterwards);
+# then the command goes to it over Quickshell's IPC.
+#
+# Programs are looked for in ~/.local/share/hypr-bits/<name> (where
+# install.sh puts them), then next to this script's folder (a git checkout).
+
+set -eu
+
+die() { echo "hypr-bits: $*" >&2; exit 1; }
+
+[ $# -ge 1 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+name=$1
+action=${2:-toggle}
+if [ "$name" = quit ]; then
+	name=${2:?usage: hypr-bits quit <sketch|notes>}
+	action=quit
+fi
+case $name in sketch | notes) ;; *) die "unknown program: $name (sketch, notes)" ;; esac
+case $action in toggle | open | close | quit) ;; *) die "unknown action: $action" ;; esac
+
+command -v qs >/dev/null 2>&1 || die "needs Quickshell (qs): sudo pacman -S quickshell"
+
+dir=${XDG_DATA_HOME:-$HOME/.local/share}/hypr-bits/$name
+[ -f "$dir/shell.qml" ] || dir=$(dirname "$(dirname "$(readlink -f "$0")")")/$name
+[ -f "$dir/shell.qml" ] || die "can't find the $name program (run install.sh)"
+
+mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/hypr-bits"
+
+if [ "$action" = quit ]; then
+	qs -p "$dir" kill >/dev/null 2>&1 || true
+	exit 0
+fi
+
+# running already: just send the command
+qs -p "$dir" ipc call "$name" "$action" >/dev/null 2>&1 && exit 0
+
+# start it (once; -n refuses a second copy), then send the command when it's up
+qs -p "$dir" -n -d >/dev/null 2>&1 || true
+i=0
+while [ $i -lt 50 ]; do
+	qs -p "$dir" ipc call "$name" "$action" >/dev/null 2>&1 && exit 0
+	sleep 0.1
+	i=$((i + 1))
+done
+die "$name didn't start; see: qs -p $dir log"
