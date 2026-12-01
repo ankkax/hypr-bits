@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install hypr-bits for the current user.
 #
-#   ./install.sh                 install everything (sketch, notes)
+#   ./install.sh                 install everything (sketch, notes, lanclip)
 #   ./install.sh sketch          only some
 #   ./install.sh --uninstall     remove the programs, the launcher and the
 #                                keybind file (your notes stay)
@@ -18,7 +18,7 @@ src=$(dirname "$(readlink -f "$0")")
 data=${XDG_DATA_HOME:-$HOME/.local/share}/hypr-bits
 bin=$HOME/.local/bin
 hypr=${XDG_CONFIG_HOME:-$HOME/.config}/hypr
-all="sketch notes"
+all="sketch notes lanclip"
 
 say() { printf '%s\n' "$*"; }
 
@@ -27,7 +27,7 @@ if [ "${1:-}" = --uninstall ]; then
 		[ -x "$bin/hypr-bits" ] && "$bin/hypr-bits" quit "$p" 2>/dev/null || true
 	done
 	rm -rf "$data"
-	rm -f "$bin/hypr-bits"
+	rm -f "$bin/hypr-bits" "$bin/lanclip"
 	if [ -f "$hypr/hypr_bits.lua" ]; then
 		rm -f "$hypr/hypr_bits.lua"
 		say "Removed $hypr/hypr_bits.lua: take the require(...) line out of your hyprland.lua."
@@ -60,6 +60,12 @@ for p in $pieces; do
 done
 install -m755 "$src/bin/hypr-bits" "$bin/hypr-bits"
 say "installed launcher -> $bin/hypr-bits"
+case " $pieces " in *" lanclip "*)
+	install -m755 "$src/bin/lanclip" "$bin/lanclip"
+	say "installed lanclip  -> $bin/lanclip"
+	"$bin/lanclip" host >/dev/null 2>&1 || lanclip_hint=1
+	;;
+esac
 
 mkdir -p "$hypr"
 if [ -f "$hypr/hypr_bits.lua" ]; then
@@ -72,7 +78,7 @@ fi
 # is it loaded from hyprland.lua?
 if [ -f "$hypr/hyprland.lua" ] && grep -q 'hypr_bits' "$hypr/hyprland.lua"; then
 	say ""
-	say "Done.  Super+Alt+D: Sketch, Super+Alt+N: Notes."
+	say "Done.  Super+Alt+D: Sketch, Super+Alt+N: Notes, Super+Alt+C: LanClip."
 else
 	say ""
 	say "Last step: load the keybinds by adding this line to $hypr/hyprland.lua"
@@ -85,5 +91,10 @@ else
 		say '    require("hypr_bits")'
 	fi
 	say ""
-	say "Hyprland reloads by itself.  Then: Super+Alt+D Sketch, Super+Alt+N Notes."
+	say "Hyprland reloads by itself.  Then: Super+Alt+D Sketch, Super+Alt+N Notes, Super+Alt+C LanClip."
+fi
+if [ -n "${lanclip_hint:-}" ]; then
+	say ""
+	say "LanClip: tell it your other computer (needs SSH key login there):"
+	say "    lanclip host user@address"
 fi

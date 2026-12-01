@@ -3,7 +3,8 @@
 #
 #   hypr-bits sketch [toggle|open|close]   drawing box
 #   hypr-bits notes  [toggle|open|close]   sticky note
-#   hypr-bits quit   <sketch|notes>        stop the program (it starts again on next use)
+#   hypr-bits lanclip [toggle|open|close]  text to / from your other computer
+#   hypr-bits quit   <name>               stop the program (it starts again on next use)
 #
 # Each program is its own small Quickshell instance.  The first use starts it
 # (in the background, it stays running so opening is instant afterwards);
@@ -20,13 +21,14 @@ die() { echo "hypr-bits: $*" >&2; exit 1; }
 name=$1
 action=${2:-toggle}
 if [ "$name" = quit ]; then
-	name=${2:?usage: hypr-bits quit <sketch|notes>}
+	name=${2:?usage: hypr-bits quit <sketch|notes|lanclip>}
 	action=quit
 fi
-case $name in sketch | notes) ;; *) die "unknown program: $name (sketch, notes)" ;; esac
+case $name in sketch | notes | lanclip) ;; *) die "unknown program: $name (sketch, notes, lanclip)" ;; esac
 case $action in toggle | open | close | quit) ;; *) die "unknown action: $action" ;; esac
 
 command -v qs >/dev/null 2>&1 || die "needs Quickshell (qs): sudo pacman -S quickshell"
+unset QS_CONFIG_PATH    # it would win over -p and reach another shell
 
 dir=${XDG_DATA_HOME:-$HOME/.local/share}/hypr-bits/$name
 [ -f "$dir/shell.qml" ] || dir=$(dirname "$(dirname "$(readlink -f "$0")")")/$name

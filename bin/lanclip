@@ -1,0 +1,98 @@
+#!/bin/sh
+# lanclip: copy text between two of your computers' clipboards over SSH.
+#
+#   lanclip send          this clipboard  -> the other computer's clipboard
+#   lanclip send -        text on stdin   -> the other computer's clipboard
+#   lanclip get           the other computer's clipboard -> this clipboard
+#   lanclip get -         ... printed instead
+#   lanclip host [dest]   show / set the other computer (an ssh destination:
+#                         user@address, or a Host name from ~/.ssh/config)
+#
+# Needs SSH key login to the other computer (no password prompt), and on each
+# side wl-clipboard (Linux, Wayland) or pbcopy/pbpaste (macOS, built in).
+# The other computer shows a notification when text arrives.
+#
+# The destination is $LANCLIP_HOST, else the one saved with `lanclip host`
+# (~/.config/hypr-bits/lanclip-host).
+
+set -eu
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/hypr-bits/lanclip-host
+
+die() { echo "lanclip: $*" >&2; exit 1; }
+
+host() {
+	if [ -n "${LANCLIP_HOST:-}" ]; then
+		echo "$LANCLIP_HOST"
+	elif [ -s "$conf" ]; then
+		head -n1 "$conf"
+	else
+		die "no other computer set: lanclip host user@address"
+	fi
+}
+
+# The clipboard commands of the computer this runs on, as a shell snippet;
+# also sent over ssh to run on the other one.  Linux over ssh has no
+# session environment, so find its Wayland session in /run/user.
+helpers='
+if [ "$(uname)" = Darwin ]; then
+	copy() { pbcopy; }
+	paste() { pbpaste; }
+	note() { osascript -e "display notification \"$2\" with title \"$1\"" >/dev/null 2>&1 || true; }
+else
+	if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+		d=/run/user/$(id -u)
+		w=$(cd "$d" 2>/dev/null && for s in wayland-[0-9]; do [ -S "$s" ] && echo "$s" && break; done)
+		[ -n "$w" ] || { echo "no Wayland session running" >&2; exit 3; }
+		export XDG_RUNTIME_DIR=$d WAYLAND_DISPLAY=$w DBUS_SESSION_BUS_ADDRESS=unix:path=$d/bus
+	fi
+	copy() { wl-copy >/dev/null 2>&1; }
+	paste() { wl-paste -n -t text 2>/dev/null; }
+	note() { notify-send -a LanClip "$1" "$2" >/dev/null 2>&1 || true; }
+fi
+'
+eval "$helpers"
+
+# run a snippet on the other computer, with the helpers, under sh whatever
+# its login shell is
+remote() {
+	script=$helpers$1
+	quoted="'$(printf '%s' "$script" | sed "s/'/'\\\\''/g")'"
+	ssh -o ConnectTimeout=5 -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
+		"$(host)" "sh -c $quoted"
+}
+
+me=$(uname -n 2>/dev/null || echo "the other computer")
+
+case ${1:-} in
+send)
+	if [ "${2:-}" = - ]; then
+		remote "copy && note \"From $me\" \"\$(paste | head -c 120)\""
+	else
+		paste | remote "copy && note \"From $me\" \"\$(paste | head -c 120)\""
+	fi
+	;;
+get)
+	if [ "${2:-}" = - ]; then
+		remote paste
+	else
+		text=$(remote paste) || exit $?
+		[ -n "$text" ] || die "the other computer's clipboard is empty"
+		printf '%s' "$text" | copy
+		note "LanClip" "Got the clipboard of $(host)"
+	fi
+	;;
+host)
+	if [ -n "${2:-}" ]; then
+		mkdir -p "$(dirname "$conf")"
+		echo "$2" >"$conf"
+		echo "lanclip: other computer is now $2"
+	else
+		host
+	fi
+	;;
+*)
+	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+	exit 1
+	;;
+esac

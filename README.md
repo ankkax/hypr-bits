@@ -9,6 +9,7 @@ their colours from your current theme.
 | --- | --- |
 | **Sketch** — a drawing box for quick mock-ups.  Draw what you mean, copy it, paste it into a chat (Claude, a colleague) or save a PNG. | ![Sketch](docs/sketch.png) |
 | **Notes** — a sticky note in the corner of your screen.  Type, close, it's still there next time.  Several pages; save a page as a Markdown file. | ![Notes](docs/notes.png) |
+| **LanClip** — text between your computers' clipboards (desktop ⇄ laptop) over SSH.  Copy here, Super+Alt+C, Enter: it's on the other one. | ![LanClip](docs/lanclip.png) |
 
 ## Install
 
@@ -40,11 +41,12 @@ Hyprland reloads by itself.  Then:
 | --- | --- |
 | **Super+Alt+D** | Sketch (draw) |
 | **Super+Alt+N** | Notes |
+| **Super+Alt+C** | LanClip |
 
 The keys and the Sketch window rule are in `~/.config/hypr/hypr_bits.lua`;
 change them there.  On Omarchy they also show up in the keybinding menu.
 
-**Needs:** `quickshell` and `wl-clipboard` (Omarchy has both; elsewhere
+**Needs:** `quickshell`, `wl-clipboard` and (for LanClip) `openssh` (Omarchy has both; elsewhere
 `sudo pacman -S quickshell wl-clipboard`), and a Nerd Font for the icons
 (`JetBrainsMono Nerd Font`, Omarchy's default).
 
@@ -98,6 +100,50 @@ To hang it somewhere else, change `corner` (`"right"`, `"left"`,
 `"center"`) at the top of `~/.local/share/hypr-bits/notes/shell.qml`, then
 `hypr-bits quit notes`.
 
+## LanClip
+
+Copy text on one computer, paste it on the other.  Works over SSH on your
+home network, in both directions, with nothing running in between.
+
+- **Super+Alt+C** opens a box with your clipboard's text, selected.
+  **Enter** puts it on the other computer's clipboard (it shows a
+  notification there); type first to send something else.
+- **Ctrl+G** gets the other computer's clipboard, into the box and onto
+  this clipboard, ready to paste.
+- **Shift+Enter** new line, **Esc** close.  Text only, no images or files.
+
+### Setting it up
+
+1. **SSH key login to the other computer**, no password.  On the other
+   computer turn on the SSH server (Omarchy: `omarchy-setup-security-sshd`,
+   it also opens the firewall), then from this one:
+
+   ```sh
+   ssh-copy-id you@192.168.1.20     # the other computer's user and address
+   ```
+
+2. **Tell LanClip where it is** (once):
+
+   ```sh
+   lanclip host you@192.168.1.20    # or a Host name from ~/.ssh/config
+   ```
+
+3. **Both ways:** do the same on the other computer, pointing back at this
+   one (install hypr-bits there too, `ssh-copy-id`, `lanclip host`).
+
+Test from a terminal: `echo hello | lanclip send -`, then
+`lanclip get -` on the other one.  If the address changes now and then,
+give the computer a fixed one in your router (DHCP reservation).
+
+### A Mac (or a machine without Hyprland)
+
+The box is Hyprland only, but the work is done by `bin/lanclip`, a plain
+shell script that also runs on **macOS** (it uses `pbcopy` / `pbpaste`
+there).  Copy it to `~/.local/bin/lanclip` on the Mac, `lanclip host` your
+Linux machine, and bind `lanclip send` / `lanclip get` to keys (Shortcuts app,
+Raycast, skhd...).  To reach the Mac from Linux, turn on **System Settings →
+General → Sharing → Remote Login**.  *(Not tested on a Mac yet.)*
+
 ## Bar buttons (optional)
 
 The keybinds are all you need.  For a button in the bar as well, the
@@ -126,9 +172,10 @@ the background, so it opens instantly) and sends it `toggle` / `open` /
 `close` over Quickshell's IPC.  `hypr-bits quit <name>` stops it.
 
 ```
-sketch/  notes/        the programs (shell.qml + the window)
+sketch/ notes/ lanclip/ the programs (shell.qml + the window)
 common/Theme.qml       colours (Omarchy theme or Tokyo Night), font, icons
 bin/hypr-bits          the launcher
+bin/lanclip            LanClip's send / get over ssh (also usable alone)
 hyprland/hypr-bits.lua keybinds and window rule
 install.sh
 ```

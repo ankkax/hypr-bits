@@ -20,6 +20,7 @@ end
 
 bind("SUPER + ALT + D", "Sketch", hypr_bits .. " sketch")
 bind("SUPER + ALT + N", "Notes", hypr_bits .. " notes")
+bind("SUPER + ALT + C", "LanClip: text to / from your other computer", hypr_bits .. " lanclip")
 
 -- Sketch: floating, centred, no border, rounded like a box
 hl.window_rule({
